@@ -6,6 +6,7 @@
 |---|---|---|
 | `memory-place` | 다시 가고 싶은 곳을 걸어 다니는 3D 공간으로 만들기. 묻기 → 기획안 → 구현 → 고치기 → 공유 | 2편 |
 | `cloudflare-deploy` | 만든 페이지를 Cloudflare에 올려 링크를 받은 사람끼리 같이 보기 | 2편 |
+| `cut-edit-baseline` | 말하는 영상 컷편집 시작용. 무음, 숨, 리테이크 자르기 → 720p 확인본 → 피드백 페이지에서 의견 → 반영. 고친 내용이 규칙으로 쌓임 | 활용편(컷편집 자동화) |
 
 ## 설치
 
@@ -29,13 +30,15 @@ rm -rf kyleschool-skills
 
 - "다시 가고 싶은 곳 만들어 줘" : `memory-place`가 장소와 사진을 묻고 기획안부터 씁니다.
 - "Cloudflare에 올려줘" : `cloudflare-deploy`가 로그인, 배포, 링크 2개(공유 링크, 주인 링크)까지 처리합니다.
+- "원본/강의.mp4 컷편집 해줘" : `cut-edit-baseline`이 확인본을 만들고 피드백 페이지 주소를 알려 줍니다. 원본은 프로젝트 폴더의 `원본/`에 넣습니다.
 
 ## 필요한 것
 
 - Claude Code
 - 친구와 같이 볼 때만 : Node.js 22 이상(`npx`), Cloudflare 무료 계정
+- 컷편집 : ffmpeg(7.1에서 확인), Python 3.9 이상. 받아쓰기까지 하려면 uv
 
-Mac과 Windows 11(Git Bash)에서 확인했습니다.
+`memory-place`, `cloudflare-deploy`는 Mac과 Windows 11(Git Bash)에서 확인했습니다. `cut-edit-baseline`은 Mac에서 확인했고 Windows는 아직 확인하지 않았습니다.
 
 ## 라이선스
 
