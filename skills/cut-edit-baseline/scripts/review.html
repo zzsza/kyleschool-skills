@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>컷편집 피드백</title>
+<style>
+  :root { --bg:#fbfaf6; --ink:#1f2328; --sub:#5b616b; --line:#e3e0d6; --accent:#ffe54e; --warn:#c2410c; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:12px 20px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:17px; margin:0; }
+  #ver { color:var(--sub); font-size:13px; }
+  #saved { margin-left:auto; color:var(--sub); font-size:13px; }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:20px; padding:20px; }
+  video { width:100%; background:#000; border-radius:8px; }
+  .bar { display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+  button { font:inherit; border:1px solid var(--line); background:#fff; border-radius:6px; padding:6px 12px; cursor:pointer; }
+  button.primary { background:var(--ink); color:#fff; border-color:var(--ink); }
+  button.hl { background:var(--accent); border-color:#e0c63a; }
+  textarea { width:100%; font:inherit; border:1px solid var(--line); border-radius:6px; padding:8px; min-height:64px; resize:vertical; }
+  #mark { color:var(--sub); font-size:13px; }
+  aside h2 { font-size:15px; margin:0 0 8px; }
+  ol { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:8px; }
+  li { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px; }
+  li.done { opacity:.55; }
+  li .t { font-weight:600; cursor:pointer; color:#1d4ed8; }
+  li .reply { margin-top:6px; padding:6px 8px; background:#eef1f4; border-radius:6px; font-size:13px; }
+  li .row { display:flex; gap:6px; margin-top:6px; }
+  li .row button { padding:2px 8px; font-size:12px; }
+  #notice { display:none; margin-bottom:10px; padding:8px 12px; background:var(--accent); border-radius:6px; }
+  .help { color:var(--sub); font-size:13px; margin-top:14px; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">컷편집 피드백</h1>
+  <span id="ver"></span>
+  <span id="saved"></span>
+</header>
+<main>
+  <section>
+    <div id="notice">새 확인본이 나왔습니다. <button id="reload">다시 불러오기</button></div>
+    <video id="v" controls preload="metadata"></video>
+    <div class="bar">
+      <button id="back">◀ 2초</button>
+      <button id="fwd">2초 ▶</button>
+      <button id="from">구간 시작 표시 [</button>
+      <span id="mark"></span>
+    </div>
+    <div class="bar" style="align-items:flex-start">
+      <textarea id="text" placeholder="지금 시점에 남길 의견 (예 : 여기 말끝이 잘림, 이 문장 삭제). Ctrl+Enter로 추가"></textarea>
+    </div>
+    <div class="bar">
+      <button id="add" class="hl">의견 추가</button>
+      <button id="submit" class="primary">고쳐 달라고 보내기</button>
+    </div>
+    <p class="help">
+      의견은 쓰는 즉시 작업폴더의 <code>review_feedback.json</code>에 저장됩니다.
+      다 쓰고 나서 <b>고쳐 달라고 보내기</b>를 누르면 Claude Code가 받아서 고칩니다.
+      영상을 멈추지 않아도 됩니다. 의견을 추가할 때의 재생 시점이 같이 기록됩니다.
+    </p>
+  </section>
+  <aside>
+    <h2>의견 <span id="count"></span></h2>
+    <ol id="list"></ol>
+  </aside>
+</main>
+<script>
+const v = document.getElementById('v');
+let comments = [], version = null, rangeFrom = null, saveTimer = null, toggled = new Set();
+const fmt = t => { const m = Math.floor(t / 60), s = (t % 60).toFixed(1).padStart(4, '0'); return `${m}:${s}`; };
+
+async function load() {
+  const r = await fetch('/api/state'); const d = await r.json();
+  document.getElementById('title').textContent = '컷편집 피드백 : ' + d.title;
+  comments = (d.feedback.comments || []);
+  if (version !== d.version.version) v.src = '/video?v=' + d.version.version;   // 판이 바뀌면 캐시된 옛 영상을 쓰지 않는다
+  version = d.version.version;
+  document.getElementById('ver').textContent = `확인본 ${version}판` + (d.version.at ? ` (${d.version.at})` : '');
+  render();
+}
+
+function render() {
+  const ol = document.getElementById('list'); ol.innerHTML = '';
+  const open = comments.filter(c => c.status !== 'done').length;
+  document.getElementById('count').textContent = `(열림 ${open} / 전체 ${comments.length})`;
+  [...comments].sort((a, b) => a.t - b.t).forEach(c => {
+    const li = document.createElement('li'); if (c.status === 'done') li.className = 'done';
+    const span = c.t2 != null ? `${fmt(c.t)} ~ ${fmt(c.t2)}` : fmt(c.t);
+    li.innerHTML = `<span class="t">${span}</span> <span class="body"></span>
+      ${c.reply ? '<div class="reply"></div>' : ''}
+      <div class="row"><button data-a="edit">고치기</button><button data-a="del">지우기</button>
+      <button data-a="toggle">${c.status === 'done' ? '다시 열기' : '해결됨'}</button></div>`;
+    li.querySelector('.body').textContent = c.text;
+    if (c.reply) li.querySelector('.reply').textContent = 'Claude : ' + c.reply;
+    li.querySelector('.t').onclick = () => { v.currentTime = c.t; v.play(); };
+    li.querySelector('[data-a=edit]').onclick = () => { const t = prompt('의견 고치기', c.text); if (t != null) { c.text = t; save(); } };
+    li.querySelector('[data-a=del]').onclick = () => { comments = comments.filter(x => x !== c); save(); };
+    li.querySelector('[data-a=toggle]').onclick = () => { c.status = c.status === 'done' ? 'open' : 'done'; toggled.add(c.id); save(); };
+    ol.appendChild(li);
+  });
+}
+
+async function save(submit = false) {
+  render();
+  clearTimeout(saveTimer);
+  const el = document.getElementById('saved'); el.textContent = '저장 중…';
+  const r = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ comments, submit, toggled: [...toggled] }) });
+  const d = await r.json();
+  toggled.clear();
+  el.textContent = r.ok ? (submit ? `보냄 ${d.submitted_at.slice(11)} : Claude Code가 고치는 중` : '저장됨') : '저장 실패 : ' + d.error;
+  if (r.ok) { const st = await (await fetch('/api/state')).json(); comments = st.feedback.comments || []; render(); }   // 서버가 합친 상태(답글, done)로 맞춘다
+}
+
+function add() {
+  const box = document.getElementById('text'); const text = box.value.trim(); if (!text) return;
+  const now = v.currentTime;
+  const c = { id: Date.now().toString(36), t: rangeFrom ?? now, text, status: 'open' };
+  if (rangeFrom != null && now > rangeFrom) c.t2 = now;
+  comments.push(c); box.value = ''; rangeFrom = null; document.getElementById('mark').textContent = '';
+  save();
+}
+
+document.getElementById('add').onclick = add;
+document.getElementById('text').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) add(); });
+document.getElementById('submit').onclick = () => {
+  if (!comments.some(c => c.status !== 'done')) { alert('열린 의견이 없습니다.'); return; }
+  save(true);
+};
+document.getElementById('back').onclick = () => v.currentTime = Math.max(0, v.currentTime - 2);
+document.getElementById('fwd').onclick = () => v.currentTime += 2;
+document.getElementById('from').onclick = () => {
+  rangeFrom = v.currentTime; document.getElementById('mark').textContent = `구간 시작 ${fmt(rangeFrom)} : 끝 지점에서 의견을 추가하세요`;
+};
+document.getElementById('reload').onclick = () => { location.reload(); };
+
+setInterval(async () => {          // Claude Code가 새 확인본을 만들면 알려 준다
+  try {
+    const d = await (await fetch('/api/state')).json();
+    if (version != null && d.version.version !== version) document.getElementById('notice').style.display = 'block';
+  } catch (e) { /* 서버가 잠깐 꺼져 있으면 다음 번에 다시 확인한다 */ }
+}, 3000);
+load();
+</script>
+</body>
+</html>
