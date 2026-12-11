@@ -15,7 +15,7 @@ Spec(명세) : 하나의 기능에 대한 기획 문서. 문제, 해야 할 일,
 
 도구(로직 트리 3종, MECE, 가설, 2x2 매트릭스, So What / Why So)의 설명과 점검 질문은 `references/frameworks.md`에 있다. 3단계에 들어가기 전에 읽는다.
 
-직접 만들 때 유용한 관점 7가지는 `references/perspectives.md`에 있다. 단계마다 이 관점을 따르고, 마무리에서 한 번 점검한다.
+직접 만들 때 유용한 관점 6가지는 `references/perspectives.md`에 있다. 단계마다 이 관점을 따르고, 마무리에서 한 번 점검한다.
 
 ## 진행 원칙
 
@@ -227,5 +227,5 @@ MECE 점검 뒤에 문제 이해가 틀렸을 가능성을 3가지 적고, 확�
 - 고른 작은 문제와 가설
 - 쓴 Spec 파일 경로
 - 측정 : 기능 지표와 실력 지표
-- 관점 7가지 점검 결과 한 줄씩(`references/perspectives.md`)
+- 관점 6가지 점검 결과 한 줄씩(`references/perspectives.md`)
 - 다음에 할 일 한 줄(예 : "이 Spec을 AI 코딩 에이전트에게 넘기기")
